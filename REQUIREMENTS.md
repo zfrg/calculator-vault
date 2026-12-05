@@ -1,7 +1,7 @@
 # Calculator App - High-Level Requirements
 
-**Version:** 0.3 (Draft)
-**Date:** 2026-10-13
+**Version:** 0.4 (Draft)
+**Date:** 2026-12-05
 **Inspiration:** Mi Calculator (com.miui.calculator) by Xiaomi Inc.
 
 ---
@@ -14,9 +14,10 @@ A modern, fully-offline, multi-purpose calculator for Android that bundles a sta
 
 ### Goals
 - Cover the day-to-day math needs of an average user without forcing them to install separate apps.
-- Work fully offline. No network calls and no `INTERNET` permission. The app declares only the permissions the floating calculator needs (see Permissions in section 5).
+- Keep every calculator feature fully offline: no calculator feature opens a socket. `INTERNET` is declared only so apps running inside the hidden-space sandbox can use the network (see 4.6 and Permissions in section 5).
+- Provide a PIN-gated hidden space that backs up chosen apps, removes them from the launcher, and runs them inside an on-device virtual engine, all behind an ordinary-looking calculator.
 - Look and feel native on modern Android (Material 3 / Material You, dynamic color, light & dark themes).
-- Keep the app lightweight (target installed size < 15 MB).
+- Keep the app lightweight (target installed size < 15 MB; the bundled virtual-engine SDK adds roughly 6 MB).
 
 ### Non-Goals (v1)
 - Graphing / equation plotting.
@@ -38,9 +39,10 @@ A modern, fully-offline, multi-purpose calculator for Android that bundles a sta
 | Architecture | MVVM + Unidirectional Data Flow, single-activity |
 | DI | Hilt |
 | Async | Kotlin Coroutines + Flow |
-| Persistence | Room (history, recent unit pairs) + DataStore Preferences (user settings and per-tool memory) + one SharedPreferences file, `recent_tools` (up to three recent tool ids for launcher shortcuts) |
+| Persistence | Room (history, recent unit pairs) + DataStore Preferences (user settings and per-tool memory) + a second DataStore file, `vault` (PIN hash and hidden-app list) + APK backups under `filesDir/vault/` + one SharedPreferences file, `recent_tools` (up to three recent tool ids for launcher shortcuts) |
 | Navigation | Navigation Compose with type-safe routes (serializable route classes) |
-| Networking | None. App is fully offline; no `INTERNET` permission. It declares only the floating calculator permissions (see Permissions in section 5). |
+| Virtual engine | SpaceCore SDK (closed-source AAR in `app/libs/SpaceCore-SDK.aar`, free for commercial use). Runs a hidden app from its backed-up APK inside an on-device sandbox; no root, no separate launcher icon. |
+| Networking | The calculator is fully offline. `INTERNET` is declared only for apps running inside the hidden-space sandbox (see 4.6 and Permissions in section 5). |
 | Math Engine | Custom evaluator: `BigDecimal` for arithmetic/precision-sensitive ops; bounded `Double` with rounding for transcendental ops (sin/cos/log/exp). Optionally back transcendentals with a BigMath-style library if precision is insufficient. |
 | Build | Gradle Kotlin DSL, Version Catalogs (libs.versions.toml), R8 minification + resource shrinking on release |
 | Static analysis | ktlint + detekt + Android Lint (error severity) |
@@ -48,7 +50,7 @@ A modern, fully-offline, multi-purpose calculator for Android that bundles a sta
 | Splash | AndroidX SplashScreen API + adaptive icon |
 | Testing | JUnit5 (unit tests via `android-junit5` plugin), JUnit4 + Robolectric (Compose UI tests on the JVM), Turbine, MockK. No instrumented tests yet |
 | CI | GitHub Actions: debug build, unit and JVM Compose UI tests, ktlint + detekt + Android Lint, R8 release build with a 15 MB AAB size check. An emulator job is added with the first test that needs a device |
-| Distribution | Google Play (AAB), Play App Signing |
+| Distribution | Google Play (AAB), Play App Signing, for a calculator-only build. A build that includes the hidden-space feature cannot ship on Google Play (see section 11) and is distributed by side-loading a signed APK. |
 
 ## 4. Functional Requirements
 
@@ -68,7 +70,7 @@ A modern, fully-offline, multi-purpose calculator for Android that bundles a sta
 - Powers & roots: x², x^y, √, ∛, x!.
 - Constants: π, e.
 - Memory keys: MC, MR, M+, M-.
-- Switch between basic and scientific with the Basic and Advanced tiles in the Tools menu. The app is portrait only; rotate-to-scientific is deferred (section 4.7).
+- Switch between basic and scientific with the Basic and Advanced tiles in the Tools menu. The app is portrait only; rotate-to-scientific is deferred (section 4.8).
 
 ### 4.3 Unit Converter (must-have)
 - Categories: Length, Area, Volume, Mass / Weight, Temperature, Speed, Time, Data (bytes), Pressure, Energy, Power.
@@ -98,14 +100,32 @@ Each is a focused screen with its own inputs and outputs. All of them open from 
 - **Ovulation** - last menstrual period (LMP) + average cycle length → predicted ovulation date, six-day fertile window, next period date, estimated due date (Naegele's rule). Educational estimate only with an in-screen disclaimer; explicitly not a contraception tool.
 - **Tape** - a paper-roll list of past calculations.
 
-### 4.6 Cross-Cutting Features
+### 4.6 Hidden Space (Vault) (must-have)
+
+The vault is reachable only through the calculator itself, so the app keeps its ordinary calculator appearance.
+
+- **First-run PIN setup.** With no PIN configured, typing a 4-12 digit number and pressing `=` asks for the same number again; pressing `=` a second time stores the PIN and shows a success message. A mismatch reports the error and stores nothing. The PIN is persisted only as a PBKDF2-SHA256 hash (120k iterations, per-PIN salt), never in plain text.
+- **Unlock.** Once a PIN exists, typing it and pressing `=` opens the hidden space. A wrong PIN is evaluated like an ordinary number and shows no vault-specific message, so an onlooker cannot tell the gate exists.
+- **Change PIN.** Changing the PIN requires the current PIN first, then the new PIN twice. The same 4-12 digit rule applies.
+- **Hiding an app.** The vault lists installed apps (excluding system-critical and the calculator itself). Choosing one:
+  1. copies its `base.apk` and every split APK into `filesDir/vault/<package>/`;
+  2. records the package name, label, version and timestamp in the `vault` DataStore;
+  3. launches the system uninstall prompt, after which the app is gone from the launcher and the device.
+- **Running a hidden app.** The vault installs the backed-up `base.apk` into the SpaceCore sandbox and launches it there. No system install is needed, so the app stays invisible to the launcher. Split-only APKs that cannot run from the base alone are reported as a failed launch rather than silently crashing.
+- **Restoring an app.** Restore reinstalls the backup through a `PackageInstaller` session with the base APK plus all splits, then removes the vault entry. `REQUEST_INSTALL_PACKAGES` is required; the system shows its normal install confirmation.
+- **Deleting a backup** permanently removes the APK files and the entry. **Removing an entry** drops only the vault record, leaving the files for the user to clean up separately.
+- **Privacy.** The vault screen sets `FLAG_SECURE` (no screenshots, no recents thumbnail), has no tools-menu entry, no launcher shortcut, and is not listed anywhere else. Leaving the screen re-locks the vault; the next visit needs the PIN again.
+- **Backup exclusion.** The `vault` DataStore and the APK backups are deliberately absent from `data_extraction_rules.xml`, so Android Auto Backup never uploads a hidden app's files.
+- **Graceful degradation.** If the virtual engine cannot initialise on a device, the vault still lists, hides and restores apps; only "run inside the vault" is disabled, with an explanatory message.
+
+### 4.7 Cross-Cutting Features
 - Settings: theme (system / light / dark), dynamic color toggle, haptics, sound, decimal precision, a button to open the floating calculator, and an About section.
 - **Floating calculator**: a small calculator window that stays on top of other apps. It runs in a foreground service with an ongoing notification that has a Stop action. The user closes it with its X button or that Stop action.
 - **Launcher shortcuts** (long-press app icon): Floating calculator, plus up to three recently opened tools. All are dynamic shortcuts. The ovulation tool is never added.
 - **Quick Settings tile**: tap from the notification shade to open the basic calculator.
 - **Home-screen widget**: small result/quick-calc tile built with Jetpack Glance.
 
-### 4.7 Deferred
+### 4.8 Deferred
 These were planned but are not in the app. They may come in a later version:
 - Search bar on the home screen to jump straight to any tool.
 - A default unit system setting (metric or imperial).
@@ -124,9 +144,9 @@ These were planned but are not in the app. They may come in a later version:
 | Accessibility | TalkBack labels on every key, min touch target 48dp, dynamic font scaling, contrast AA, high-contrast mode support (Android 14+) |
 | Internationalisation | English + Hindi at launch; string-resource based, RTL-safe; locale-aware number formatting and date pickers |
 | Privacy | No personal data collected; no network calls; no analytics; no crash reporter. If a crash reporter is ever added, it must be opt-in with a Settings toggle, off by default |
-| Permissions | The app declares four, all for the floating calculator: `SYSTEM_ALERT_WINDOW` (draw the window over other apps), `FOREGROUND_SERVICE` (keep it alive in a foreground service), `FOREGROUND_SERVICE_SPECIAL_USE` (the service type Android 14+ requires) and `POST_NOTIFICATIONS` (its ongoing notification with a Stop action, asked at runtime on Android 13+ the first time the user starts the overlay from Settings). AndroidX WorkManager, which the Glance widget uses to schedule updates, adds `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and `RECEIVE_BOOT_COMPLETED` to the merged manifest; the app still makes no network calls. AndroidX also adds the signature permission `in.co.gorest.calculator.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. No contacts, location, storage, camera or microphone. See [PRIVACY.md](PRIVACY.md#permissions). |
-| Offline | Fully offline. Every feature works without a network connection. |
-| Backup | Android Auto Backup is on. The rules are in `data_extraction_rules.xml`: cloud backup and device transfer include the Room database, shared preferences and DataStore. Nothing sensitive is stored |
+| Permissions | Seven app permissions. Floating calculator: `SYSTEM_ALERT_WINDOW` (draw the window over other apps), `FOREGROUND_SERVICE` (keep it alive in a foreground service), `FOREGROUND_SERVICE_SPECIAL_USE` (the service type Android 14+ requires) and `POST_NOTIFICATIONS` (its ongoing notification with a Stop action, asked at runtime on Android 13+ the first time the user starts the overlay from Settings). Hidden space: `INTERNET` (apps running in the sandbox may need it; the calculator itself never opens a socket), `QUERY_ALL_PACKAGES` (enumerate installed apps so one can be hidden) and `REQUEST_INSTALL_PACKAGES` (reinstall a hidden app from its backup). AndroidX WorkManager, which the Glance widget uses to schedule updates, adds `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and `RECEIVE_BOOT_COMPLETED` to the merged manifest. AndroidX also adds the signature permission `in.co.gorest.calculator.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. No contacts, location, storage, camera or microphone. See [PRIVACY.md](PRIVACY.md#permissions). |
+| Offline | Every calculator feature works without a network connection. Only apps launched inside the hidden-space sandbox can use the network, and only when they would on their own. |
+| Backup | Android Auto Backup is on. The rules are in `data_extraction_rules.xml`: cloud backup and device transfer include the Room database, shared preferences and the `user_settings` DataStore. The `vault` DataStore and the APK backups are excluded on purpose, so a reinstall never resurrects a hidden app. |
 
 ## 6. UX & Design Principles
 
@@ -153,9 +173,11 @@ app/
       tape/             # running tape/paper-roll view
       floating/         # floating overlay calculator (foreground service)
       settings/         # settings + about sheet
+      vault/            # hidden-space screen, dialogs and ViewModel
     core/
       math/             # Expression parser + evaluator (pure Kotlin, no Android deps)
-      data/             # Room DB, DAOs, DataStore (history/, converter/, settings/, tape/, db/, di/)
+      data/             # Room DB, DAOs, DataStore (history/, converter/, settings/, tape/, vault/, db/, di/)
+      vault/            # PIN hashing/policy, APK backup, SpaceCore engine, PackageInstaller restore
       domain/           # Pure Kotlin calculators (converter/, datetime/, health/, math/, finance/)
       designsystem/     # theme/ (colors, typography) + component/ (scaffold, cards, fields, date picker)
       common/           # format/ and clipboard/ helpers
@@ -179,16 +201,21 @@ app/
   - App settings shown in the Settings sheet: theme, dynamic-color flag, haptics, sound, precision.
   - Per-tool memory, so a tool opens where the user left it: last unit category, GST intra/inter and rate, BMI height and weight units, timezone converter zone pair (saved in one write).
   - A corrupt file is replaced with defaults; a failed read or write never crashes the app.
+- **DataStore Preferences** (`vault`) - the PBKDF2 PIN hash and the serialized hidden-app list (package name, label, version, hidden timestamp). Kept in its own file so the calculator's settings flow never sees it and the two DataStores can be injected separately. Read errors fall back to "no PIN / no apps".
+- **APK backups** - `filesDir/vault/<package>/` holds `base.apk` plus every split. All-or-nothing writes; deleting the backup is the irreversible "delete" action.
 - **SharedPreferences** (`recent_tools`) - up to three recently opened tool ids, used only to publish launcher shortcuts. The ovulation tool is never saved here.
-- **Screen saved state** - tool inputs, including the ovulation LMP date, are kept only in the screen's saved state while the app is open. They survive Android closing the app in the background, but are not written to a database or file.
-- **Backup** - Auto Backup copies the database, shared preferences and DataStore (rules in `data_extraction_rules.xml`).
-- **External APIs** - none. No network access is wired up.
+- **Screen saved state** - tool inputs, including the ovulation LMP date, are kept only in the screen's saved state while the app is open. They survive Android closing the app in the background, but are not written to a database or file. The in-progress first-time PIN entry also lives here until it is confirmed, so it never touches disk in plain text.
+- **Backup** - Auto Backup copies the database, shared preferences and the `user_settings` DataStore (rules in `data_extraction_rules.xml`). The `vault` DataStore and APK backups are excluded.
+- **External APIs** - none used by the calculator. The SpaceCore SDK is an on-device runtime, not a network service.
 
 ## 9. Testing Strategy
 
 - **Unit tests (JUnit5)** for the math engine - precedence, unary minus, division by zero, very large/small numbers, transcendental rounding, locale-specific decimal separators.
 - **Unit tests** for each life-calculator's formula (deterministic golden-input/golden-output cases) and for each tool's input function (empty, partial and out-of-range input).
+- **Unit tests** for the PIN gate: first-run confirmation, mismatch, correct unlock, wrong PIN falling through to a normal calculation, and non-digit / too-short input bypassing the gate.
+- **Unit tests** for `PinHasher` round-trips and malformed-hash rejection, and for `PinPolicy` length/charset rules.
 - **Compose UI tests (JUnit4 + Robolectric, on the JVM)** for key flows: basic calculation, scientific mode, unit conversion, and a smoke or save/restore test for the life calculators.
+- The vault's device-dependent parts (SpaceCore sandbox, uninstall prompt, PackageInstaller session) are verified on a real device, not in JVM tests.
 - **Locale**: the unit test task pins the default locale to en-US; tests for other locales set them explicitly, so results do not depend on the machine.
 - Screenshot tests are not used; looks are checked on a device before a release.
 - **Static analysis** in CI: ktlint, detekt, Android Lint at error severity.
@@ -212,6 +239,10 @@ app/
 - **Locale decimal separator** (`,` vs `.`) - must parse and render per-locale without breaking the engine. Date pickers must also be locale-aware.
 - **Regional features** (GST and Deposits are India-only) - shown only when the device locale country is IN or the time zone is India's (many Indian phones run English (United States), so the locale alone is not enough). The rule lives in `navigation/Tools.kt` (`isIndia`).
 - **Play policy compliance** - the "loan" calculator must use neutral language (no implication that the app is a lender) per Google's personal-loans policy.
+- **Hidden space vs Google Play** - an app that hides other apps and runs them in a virtual sandbox violates Play's device-and-network-abuse and repackaging policies. A hidden-space build is side-loaded, not published. The calculator-only build stays eligible for Play.
+- **Closed-source virtual engine** - SpaceCore is distributed as an AAR with native libraries for `arm64-v8a` and `armeabi-v7a` only. x86 emulators and 32-bit-only x86 devices cannot run sandboxed apps. The AAR's license must be kept with the source tree, and SDK updates are gated on the vendor.
+- **Split APK restore** - SpaceCore's storage install takes a single APK, so a split-only app may fail to launch in the sandbox even though its restore path is complete. The vault reports this as a failed launch instead of crashing.
+- **Uninstall is destructive if backup fails** - the order is backup first, verify, then uninstall. A failed backup aborts before the uninstall prompt, and a cancelled uninstall leaves the package installed with its vault entry intact.
 - **Crash-free metric vs no-analytics stance** - resolved by shipping no crash reporter. The crash rate comes from Play Console Android vitals and pre-release testing. If a crash reporter is ever added, it must be opt-in with a Settings toggle, off by default.
 - **Solo-dev velocity** - the 8-week plan assumes no major blockers; the Glance widget has a learning-curve tail that may push M5/M6.
 

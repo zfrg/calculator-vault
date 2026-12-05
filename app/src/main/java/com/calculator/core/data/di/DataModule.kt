@@ -16,6 +16,8 @@ import com.calculator.core.data.history.RoomHistoryRepository
 import com.calculator.core.data.settings.DataStoreSettingsRepository
 import com.calculator.core.data.settings.RemoveCrashOptInMigration
 import com.calculator.core.data.settings.SettingsRepository
+import com.calculator.core.data.vault.DataStoreVaultRepository
+import com.calculator.core.data.vault.VaultRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -48,7 +50,15 @@ object DataModule {
         produceMigrations = { listOf(RemoveCrashOptInMigration) },
     )
 
+    // The vault keeps its own file so wiping or corrupting user settings
+    // cannot touch the PIN hash, and vice versa.
+    private val Context.vaultDataStore: DataStore<Preferences> by preferencesDataStore(
+        name = VAULT_DATASTORE_NAME,
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+    )
+
     private const val SETTINGS_DATASTORE_NAME = "user_settings"
+    private const val VAULT_DATASTORE_NAME = "vault"
 
     // The spread copies a tiny array once per process start.
     @Suppress("SpreadOperator")
@@ -98,6 +108,17 @@ object DataModule {
     fun provideUserSettingsDataStore(
         @ApplicationContext context: Context,
     ): DataStore<Preferences> = context.userSettingsDataStore
+
+    /**
+     * The vault's own DataStore. Qualified so it can coexist with the
+     * unqualified settings store the rest of the graph injects.
+     */
+    @Provides
+    @Singleton
+    @VaultDataStore
+    fun provideVaultDataStore(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = context.vaultDataStore
 }
 
 /**
@@ -119,4 +140,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindUnitConverterRepository(impl: RoomUnitConverterRepository): UnitConverterRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindVaultRepository(impl: DataStoreVaultRepository): VaultRepository
 }

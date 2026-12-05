@@ -67,6 +67,15 @@ data class BasicCalculatorUiState(
     val soundEnabled: Boolean = true,
     /** Vibrate on key press. Follows Settings; not saved with the state. */
     val hapticsEnabled: Boolean = true,
+    /**
+     * String resource of the one-line vault message shown under the
+     * display, or `null` when there is nothing to say.
+     *
+     * Only the first-time PIN setup talks: once a PIN exists, a wrong
+     * guess falls through to a normal calculation so the app never
+     * admits it is guarding anything. Any key other than `=` clears it.
+     */
+    @param:StringRes val vaultHint: Int? = null,
 )
 
 /**

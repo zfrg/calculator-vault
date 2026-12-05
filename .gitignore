@@ -1,6 +1,9 @@
 # Built application files
 *.apk
 *.aar
+# ... except the closed-source SpaceCore engine SDK, which is a required
+# build input for the hidden vault (see CLAUDE.md).
+!app/libs/*.aar
 *.ap_
 *.aab
 

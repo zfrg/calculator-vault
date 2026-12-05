@@ -1,8 +1,10 @@
 package com.calculator.feature.basic.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.calculator.R
 import com.calculator.core.common.format.messageRes
 import com.calculator.core.data.di.ApplicationScope
 import com.calculator.core.data.history.HistoryEntry
@@ -11,23 +13,31 @@ import com.calculator.core.data.settings.SettingsRepository
 import com.calculator.core.data.settings.UserSettings
 import com.calculator.core.data.tape.TapeEntry
 import com.calculator.core.data.tape.TapeStore
+import com.calculator.core.data.vault.VaultRepository
 import com.calculator.core.math.AngleMode
 import com.calculator.core.math.EqualsOutcome
 import com.calculator.core.math.EvaluationResult
 import com.calculator.core.math.Evaluator
 import com.calculator.core.math.ExpressionEditor
 import com.calculator.core.math.evaluateEquals
+import com.calculator.core.vault.PinPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
@@ -67,6 +77,7 @@ class BasicCalculatorViewModel
         private val historyRepository: HistoryRepository,
         settingsRepository: SettingsRepository,
         private val tapeStore: TapeStore,
+        private val vaultRepository: VaultRepository,
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         // Precision flows in from SettingsRepository. Each `=` and live
@@ -98,6 +109,21 @@ class BasicCalculatorViewModel
          * into a new state object on every keystroke.
          */
         val tape: StateFlow<List<TapeEntry>> = tapeStore.entries
+
+        /**
+         * Fires once per accepted PIN press so the shell can open the
+         * hidden space.
+         *
+         * A [SharedFlow] rather than a flag in [BasicCalculatorUiState]
+         * because unlocking is an occurrence, not a condition: the screen
+         * must navigate exactly once and never re-navigate on rotation
+         * or a recomposition of an already-open state.
+         */
+        private val _vaultUnlocked = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val vaultUnlocked: SharedFlow<Unit> = _vaultUnlocked.asSharedFlow()
+
+        /** In-flight `=` PIN check; a second press while this runs is ignored. */
+        private var pinGateJob: Job? = null
 
         private fun loadFromSavedState(): BasicCalculatorUiState {
             val expression = savedStateHandle.get<String>(KEY_EXPRESSION).orEmpty()
@@ -158,6 +184,11 @@ class BasicCalculatorViewModel
 
         /** Dispatch a user event - typically called from the UI on key press. */
         fun onEvent(event: BasicCalculatorEvent) {
+            // The vault message belongs to the `=` press that produced it;
+            // the next key says the user has moved on.
+            if (event != BasicCalculatorEvent.Equals && _state.value.vaultHint != null) {
+                _state.update { it.copy(vaultHint = null) }
+            }
             when (event) {
                 is BasicCalculatorEvent.Append -> append(event.symbol)
                 BasicCalculatorEvent.Backspace -> backspace()
@@ -228,6 +259,9 @@ class BasicCalculatorViewModel
             _state.update { current ->
                 // Clear wipes the expression and error/repeat, but keeps user
                 // preferences (scientific mode, angle mode, memory, key feedback).
+                // It also aborts an in-progress first-time PIN setup: AC is
+                // the key a user reaches for to back out.
+                savedStateHandle.remove<String>(KEY_PENDING_PIN)
                 BasicCalculatorUiState(
                     scientific = current.scientific,
                     angleMode = current.angleMode,
@@ -237,7 +271,26 @@ class BasicCalculatorViewModel
                 ).also(::persist)
             }
 
+        /**
+         * `=` entry point.
+         *
+         * A bare 4-12 digit expression with no repeat armed is a PIN
+         * candidate, so it goes to the vault gate instead of the
+         * evaluator. Everything else - including a candidate that turns
+         * out to be the wrong PIN - falls through to [evaluateAndRecord]
+         * and behaves like an ordinary calculation, which is what keeps
+         * the gate invisible to anyone watching over the user's shoulder.
+         */
         private fun commit() {
+            val current = _state.value
+            if (current.pendingRepeat == null && isPinCandidate(current.expression)) {
+                handleVaultPin(current.expression)
+                return
+            }
+            evaluateAndRecord()
+        }
+
+        private fun evaluateAndRecord() {
             // update() may run its block more than once when it races, so the
             // block only computes the new state; the tape and history writes
             // happen once, after it.
@@ -315,6 +368,118 @@ class BasicCalculatorViewModel
                 }
             }
             record?.invoke()
+        }
+
+        /**
+         * True for a digit string the `=` gate should treat as a PIN.
+         *
+         * The length and charset rules live in [PinPolicy] so the
+         * change-PIN dialog accepts exactly what the gate will.
+         */
+        private fun isPinCandidate(expression: String): Boolean = PinPolicy.isCandidate(expression)
+
+        /**
+         * Runs a PIN candidate through the vault gate instead of the
+         * evaluator.
+         *
+         * PBKDF2 is slow on purpose, so the hashing happens on
+         * [Dispatchers.Default] and only the resulting state edit comes
+         * back to the main thread. A second `=` while a check is still
+         * running is dropped rather than queued.
+         */
+        private fun handleVaultPin(candidate: String) {
+            if (pinGateJob?.isActive == true) return
+            val pendingPin = savedStateHandle.get<String>(KEY_PENDING_PIN)
+            pinGateJob =
+                viewModelScope.launch {
+                    applyPinOutcome(candidate, resolvePin(candidate, pendingPin))
+                }
+        }
+
+        /** Decides what [candidate] means; may hash, so it runs off the main thread. */
+        private suspend fun resolvePin(
+            candidate: String,
+            pendingPin: String?,
+        ): PinOutcome =
+            withContext(Dispatchers.Default) {
+                when {
+                    vaultRepository.isPinSet() ->
+                        if (vaultRepository.verifyPin(candidate)) PinOutcome.Unlocked else PinOutcome.Rejected
+                    pendingPin == null -> PinOutcome.AskToConfirm
+                    pendingPin == candidate -> {
+                        vaultRepository.setPin(candidate)
+                        PinOutcome.Confirmed
+                    }
+                    else -> PinOutcome.Mismatch
+                }
+            }
+
+        /** Applies [outcome] to the display state, on the main thread. */
+        private suspend fun applyPinOutcome(candidate: String, outcome: PinOutcome) {
+            when (outcome) {
+                PinOutcome.AskToConfirm -> {
+                    savedStateHandle[KEY_PENDING_PIN] = candidate
+                    showVaultHint(R.string.vault_pin_confirm)
+                }
+                PinOutcome.Confirmed -> {
+                    savedStateHandle.remove<String>(KEY_PENDING_PIN)
+                    showVaultHint(R.string.vault_pin_set)
+                }
+                PinOutcome.Mismatch -> {
+                    savedStateHandle.remove<String>(KEY_PENDING_PIN)
+                    showVaultHint(R.string.vault_pin_mismatch)
+                }
+                PinOutcome.Unlocked -> {
+                    savedStateHandle.remove<String>(KEY_PENDING_PIN)
+                    showVaultHint(null)
+                    _vaultUnlocked.tryEmit(Unit)
+                }
+                // Not a PIN after all: hand the expression back to the
+                // evaluator so the screen reacts exactly as it would to
+                // any other `=`.
+                PinOutcome.Rejected -> {
+                    savedStateHandle.remove<String>(KEY_PENDING_PIN)
+                    evaluateAndRecord()
+                }
+            }
+        }
+
+        /**
+         * Wipes the expression and leaves [hint] under the display.
+         *
+         * The wipe matters as much as the message: a PIN that stayed on
+         * screen after a successful unlock would be readable in the
+         * recents snapshot.
+         */
+        private fun showVaultHint(@StringRes hint: Int?) =
+            _state.update {
+                it.copy(
+                    expression = "",
+                    liveResult = null,
+                    errorMessage = null,
+                    pendingRepeat = null,
+                    lastCommittedExpression = null,
+                    lastValidPreview = null,
+                    vaultHint = hint,
+                ).also(::persist)
+            }
+
+        /** What a `=` press turned out to mean to the vault gate. */
+        private enum class PinOutcome {
+            /** No PIN yet and nothing pending: ask the user to type it twice. */
+            AskToConfirm,
+
+            /** Second entry of a first-time PIN matched the first. */
+            Confirmed,
+
+            /** The two first-time entries disagreed. */
+            Mismatch,
+
+            /** An existing PIN matched. */
+            Unlocked,
+
+            /** An existing PIN did not match. */
+            Rejected,
         }
 
         /**
@@ -532,5 +697,6 @@ class BasicCalculatorViewModel
             const val KEY_MEMORY = "calculator.memory"
             const val KEY_LAST_COMMITTED = "calculator.lastCommittedExpression"
             const val KEY_LAST_PREVIEW = "calculator.lastValidPreview"
+            const val KEY_PENDING_PIN = "vault.pendingPin"
         }
     }

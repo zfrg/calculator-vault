@@ -128,6 +128,19 @@ internal fun DisplaySection(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+            // One-line vault status. Only first-time PIN setup ever puts
+            // text here; a wrong PIN against an existing one falls
+            // through to a normal calculation so the gate stays silent.
+            state.vaultHint?.let { hint ->
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = stringResource(hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         Row(

@@ -4,7 +4,7 @@ Project-level guidance for Claude Code when working in this repository. Read thi
 
 ## Project overview
 
-An **open-source Android calculator** inspired by Mi Calculator (`com.miui.calculator` by Xiaomi Inc.). Goal: a modern, fully-offline, multi-purpose calculator with basic + scientific math, a unit converter, and life calculators (loan/EMI, GST, BMI, age, discount, date diff). Ad-free, no analytics, no network calls. It declares only the floating calculator permissions (see **Permissions declared** under [Things to know](#things-to-know-gotchas)). Apache 2.0 licensed, published to GitHub.
+An **open-source Android calculator** inspired by Mi Calculator (`com.miui.calculator` by Xiaomi Inc.). Goal: a modern calculator with basic + scientific math, a unit converter, and life calculators (loan/EMI, GST, BMI, age, discount, date diff), plus a PIN-gated hidden space that backs up chosen apps and runs them in an on-device sandbox. Ad-free, no analytics, and no network calls from any calculator feature. The hidden space needs `INTERNET`, `QUERY_ALL_PACKAGES` and `REQUEST_INSTALL_PACKAGES` on top of the floating calculator permissions (see **Permissions declared** under [Things to know](#things-to-know-gotchas)). Apache 2.0 licensed, published to GitHub. A hidden-space build is side-loaded; only a calculator-only build can ship on Google Play.
 
 See [REQUIREMENTS.md](REQUIREMENTS.md) for the full product specification - it is the source of truth for scope and non-functional targets.
 
@@ -21,8 +21,8 @@ See [REQUIREMENTS.md](REQUIREMENTS.md) for the full product specification - it i
 | Navigation | Navigation Compose with **type-safe routes** (serializable route classes) |
 | DI | Hilt |
 | Async | Kotlin Coroutines + Flow |
-| Persistence | Room (history, recent unit pairs) + DataStore Preferences (user settings and per-tool memory) + one SharedPreferences file, `recent_tools` (up to three recent tool ids for launcher shortcuts) |
-| Network | None. App is fully offline; no `INTERNET` permission. It declares only the floating calculator permissions (see [Things to know](#things-to-know-gotchas)). |
+| Persistence | Room (history, recent unit pairs) + DataStore Preferences (user settings and per-tool memory) + a second DataStore file, `vault` (PIN hash and hidden-app list) + APK backups under `filesDir/vault/` + one SharedPreferences file, `recent_tools` (up to three recent tool ids for launcher shortcuts) |
+| Network | The calculator is fully offline. `INTERNET` is declared only for apps running inside the hidden-space sandbox (see [Things to know](#things-to-know-gotchas)). |
 | Math engine | Custom evaluator: `BigDecimal` for arithmetic, bounded `Double` with rounding for transcendentals (sin/cos/log/exp). Revisit BigMath-style libs only if precision bugs appear. |
 | Build | Gradle Kotlin DSL, **Version Catalogs** (`gradle/libs.versions.toml`), R8 minification + resource shrinking on release |
 | Widgets | Jetpack **Glance** (not legacy RemoteViews) |
@@ -52,9 +52,11 @@ app/
       tape/             # running tape/paper-roll view
       floating/         # floating overlay calculator (foreground service)
       settings/         # settings + about sheet
+      vault/            # hidden-space screen, dialogs and ViewModel
     core/
       math/             # Expression parser + evaluator (pure Kotlin, no Android deps)
-      data/             # Room DB, DAOs, DataStore (history/, converter/, settings/, tape/, db/, di/)
+      data/             # Room DB, DAOs, DataStore (history/, converter/, settings/, tape/, vault/, db/, di/)
+      vault/            # PIN hashing/policy, APK backup, SpaceCore engine, PackageInstaller restore
       domain/           # Pure Kotlin calculators (converter/, datetime/, health/, math/, finance/)
       designsystem/     # theme/ (colors, typography) + component/ (scaffold, cards, fields, date picker)
       common/           # format/ and clipboard/ helpers

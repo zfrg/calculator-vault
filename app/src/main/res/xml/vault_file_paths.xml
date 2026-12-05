@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Paths the vault's FileProvider may expose.
+
+  Only `filesDir/vault/` is listed - the APK backups written by
+  ApkBackupStore. Nothing else in the app's private storage is shared,
+  so a leaked URI grant cannot be walked up into settings or databases.
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path
+        name="vault_apks"
+        path="vault/" />
+</paths>

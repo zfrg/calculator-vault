@@ -36,6 +36,7 @@ import com.calculator.feature.health.bmi.BmiScreen
 import com.calculator.feature.health.ovulation.OvulationScreen
 import com.calculator.feature.math.percent.PercentScreen
 import com.calculator.feature.tape.TapeScreen
+import com.calculator.feature.vault.VaultScreen
 import java.time.ZoneId
 import java.util.Locale
 
@@ -98,7 +99,11 @@ fun CalculatorNavHost(shortcut: ShortcutRequest? = null) {
         startDestination = BasicCalculatorRoute,
     ) {
         composable<BasicCalculatorRoute> {
-            BasicCalculatorScreen(onOpenMenu = openMenu)
+            BasicCalculatorScreen(
+                onOpenMenu = openMenu,
+                // The only door in: a correct PIN on the `=` key.
+                onVaultUnlocked = { navController.openTool(VaultRoute) },
+            )
         }
         composable<UnitConverterRoute> {
             UnitConverterScreen(onOpenMenu = openMenu)
@@ -157,6 +162,9 @@ fun CalculatorNavHost(shortcut: ShortcutRequest? = null) {
         }
         composable<OvulationRoute> {
             OvulationScreen(onOpenMenu = openMenu)
+        }
+        composable<VaultRoute> {
+            VaultScreen(onBack = { navController.popBackStack() })
         }
     }
 

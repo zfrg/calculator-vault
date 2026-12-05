@@ -3,7 +3,11 @@
   Calculator AndroidManifest.
 
   Notes:
-    - The app is still fully offline (no INTERNET permission).
+    - INTERNET exists only for apps running inside the hidden-space
+      sandbox (SpaceCore). The calculator itself never opens a socket.
+    - QUERY_ALL_PACKAGES lets the vault enumerate every installed app so
+      one can be hidden; REQUEST_INSTALL_PACKAGES is needed to put a
+      hidden app back. Both are invisible to the calculator UI.
     - Floating-calculator feature uses four permissions:
         * SYSTEM_ALERT_WINDOW    - draw the floating window over apps.
         * FOREGROUND_SERVICE     - host the overlay in a fg service so
@@ -18,7 +22,9 @@
       Users opt in from Settings; SYSTEM_ALERT_WINDOW is granted through
       the system Settings flow we open on demand.
     - Auto Backup is enabled (rules in data_extraction_rules.xml) so user
-      preferences and history survive a reinstall.
+      preferences and history survive a reinstall. The vault's DataStore
+      and APK backups are deliberately not listed there, so a reinstall
+      never resurrects a hidden app's files.
     - The activity declares a Material 3 SplashScreen theme; the theme then
       transitions to the app theme inside MainActivity once Compose attaches.
 -->
@@ -29,6 +35,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Hidden-space permissions (see the notes above). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".CalculatorApplication"
@@ -115,6 +126,26 @@
             android:name="androidx.activity.ComponentActivity"
             android:exported="false"
             tools:replace="android:exported" />
+
+        <!-- Shares backed-up APKs with the system package installer so a
+             hidden app can be put back. Exported=false: only the installer
+             (granted a one-shot URI permission) ever reads from it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.vault.provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/vault_file_paths" />
+        </provider>
+
+        <!-- Receives the package installer's verdict after a restore
+             session is committed. Not exported: the system addresses it
+             through the session's own IntentSender. -->
+        <receiver
+            android:name=".core.vault.VaultInstallReceiver"
+            android:exported="false" />
 
     </application>
 

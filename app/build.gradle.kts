@@ -56,6 +56,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+
+        // SpaceCore ships native code for these two ABIs only, so nothing
+        // else can be packaged without breaking the engine at runtime.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     // The Release workflow fills these from GitHub secrets. Without them the
@@ -206,9 +212,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
-    // No network deps: Retrofit / OkHttp and their catalog entries were
-    // removed when the currency converter was deleted, along with the
-    // INTERNET permission. The app is fully offline.
+    // ----- Hidden vault: SpaceCore virtualization engine -----
+    // Closed-source AAR (app/libs/, see CLAUDE.md) that runs backed-up
+    // APKs without installing them. It expects MMKV and Gson on the
+    // classpath, so both are listed explicitly.
+    implementation(files("libs/SpaceCore-SDK.aar"))
+    implementation(libs.mmkv)
+    implementation(libs.gson)
 
     // ----- Unit tests (JUnit5 for our own tests; JUnit4 vintage runner
     //                  carries Robolectric tests since Robolectric is

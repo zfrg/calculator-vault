@@ -1,6 +1,8 @@
 package com.calculator
 
 import android.app.Application
+import android.content.Context
+import com.calculator.core.vault.VirtualEngineBootstrap
 import com.calculator.navigation.RecentToolsRegistry
 import dagger.hilt.android.HiltAndroidApp
 
@@ -16,6 +18,15 @@ import dagger.hilt.android.HiltAndroidApp
  */
 @HiltAndroidApp
 class CalculatorApplication : Application() {
+    override fun attachBaseContext(base: Context?) {
+        super.attachBaseContext(base)
+        // SpaceCore inspects the process and installs its hooks before any
+        // Activity exists, which is why it has to happen here rather than
+        // lazily on first use. It is a no-op on devices the engine cannot
+        // support, and those simply lose the hidden space.
+        VirtualEngineBootstrap.init(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Republish launcher shortcuts on cold start so Float (and any

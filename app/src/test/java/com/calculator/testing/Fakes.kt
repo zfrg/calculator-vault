@@ -4,6 +4,8 @@ import com.calculator.core.data.history.HistoryEntry
 import com.calculator.core.data.history.HistoryRepository
 import com.calculator.core.data.settings.SettingsRepository
 import com.calculator.core.data.settings.UserSettings
+import com.calculator.core.data.vault.HiddenApp
+import com.calculator.core.data.vault.VaultRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -89,6 +91,40 @@ class FakeHistoryRepository : HistoryRepository {
 
     override suspend fun clearAll() {
         clearAllCalls++
+    }
+}
+
+/**
+ * In-memory [VaultRepository] for tests.
+ *
+ * The PIN is kept in plain text on purpose: production hashes it with
+ * [com.calculator.core.vault.PinHasher], but the only behaviour a test
+ * observes is the equality check, and skipping PBKDF2 keeps the suite
+ * fast. The flows are [MutableStateFlow]s so a test can pre-seed a PIN
+ * or a hidden-app list before the ViewModel starts observing.
+ */
+class FakeVaultRepository : VaultRepository {
+    private val pin = MutableStateFlow<String?>(null)
+    private val apps = MutableStateFlow<List<HiddenApp>>(emptyList())
+
+    override val pinHash: Flow<String?> = pin.asStateFlow()
+
+    override val hiddenApps: Flow<List<HiddenApp>> = apps.asStateFlow()
+
+    override suspend fun isPinSet(): Boolean = pin.value != null
+
+    override suspend fun setPin(pin: String) {
+        this.pin.value = pin
+    }
+
+    override suspend fun verifyPin(pin: String): Boolean = this.pin.value == pin
+
+    override suspend fun addHiddenApp(app: HiddenApp) {
+        apps.value = apps.value.filterNot { it.packageName == app.packageName } + app
+    }
+
+    override suspend fun removeHiddenApp(packageName: String) {
+        apps.value = apps.value.filterNot { it.packageName == packageName }
     }
 }
 

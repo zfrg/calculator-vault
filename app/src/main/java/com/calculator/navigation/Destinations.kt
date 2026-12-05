@@ -90,3 +90,15 @@ data object TimezoneRoute : ToolRoute
 /** The ovulation calculator. It is never saved as a recent tool. */
 @Serializable
 data object OvulationRoute : ToolRoute
+
+/**
+ * The hidden space.
+ *
+ * Deliberately a [ToolRoute] so the shell's `openTool` helper can push it
+ * with the same flat back stack as any tool, but deliberately absent from
+ * `Tools`: it must never appear in the menu, the recents list, or a
+ * launcher shortcut, because that would advertise there is something to
+ * find.
+ */
+@Serializable
+data object VaultRoute : ToolRoute

@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,14 +37,23 @@ import java.math.BigDecimal
  * Pulls the [BasicCalculatorViewModel] from Hilt and renders the
  * stateless [BasicCalculatorScreenContent] - this split keeps previews
  * possible without a ViewModel and makes UI tests straightforward.
+ *
+ * @param onOpenMenu Opens the app's tools menu.
+ * @param onVaultUnlocked Invoked once per accepted vault PIN press; the
+ *   shell turns it into a navigation to the hidden space.
+ * @param viewModel Holds the expression, the tape and the PIN gate.
  */
 @Composable
 fun BasicCalculatorScreen(
     onOpenMenu: () -> Unit = {},
+    onVaultUnlocked: () -> Unit = {},
     viewModel: BasicCalculatorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tape by viewModel.tape.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) {
+        viewModel.vaultUnlocked.collect { onVaultUnlocked() }
+    }
     BasicCalculatorScreenContent(
         state = state,
         tape = tape,
