@@ -20,6 +20,7 @@
 | Up to three recently opened tools | SharedPreferences, `recent_tools` | So the launcher shortcuts show your recent tools. The ovulation tool is never saved here. |
 | Hidden space: a PBKDF2 hash of the vault PIN and the list of hidden apps | DataStore, `vault` file. Excluded from Android backup. | To lock the hidden space and remember what is inside it. The PIN itself is never stored, only a hash. |
 | APK backups of hidden apps | App-private `files/vault/` folder. Excluded from Android backup. | So a hidden app can be reinstalled after its system copy was removed to hide it. |
+| Exported copies of APK backups | The system Downloads folder, only when you tap Export. | So a restore the installer refuses can still be installed later from a file manager. |
 
 Numbers and dates you type into a tool, including the last period date in the ovulation tool, are not written to a database or a file. Android keeps them only in the screen's saved state while the app is open. They come back if Android closes the app in the background.
 

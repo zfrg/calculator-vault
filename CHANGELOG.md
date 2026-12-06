@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - PIN-gated hidden space. The first time a PIN is typed and `=` is pressed it is asked for twice to confirm; afterwards the PIN and `=` open the vault. There the app backs up an app's APKs, uninstalls it to hide it, and runs hidden apps inside an on-device sandbox (SpaceCore); restoring puts them back through the system installer. A wrong PIN and a non-PIN number evaluate like any other input, so the calculator looks unchanged. The feature declares three extra permissions (`INTERNET`, `QUERY_ALL_PACKAGES`, `REQUEST_INSTALL_PACKAGES`) that exist only for the hidden space; see PRIVACY.md.
+- Every hidden app has an export button that writes its backup into Downloads as a safety copy, for when the installer refuses a restore. A single-APK backup exports as `.apk`; a split backup is packed into one `.zip`.
 
 ## [1.4.0] - 2026-12-04
 
