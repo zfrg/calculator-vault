@@ -49,4 +49,11 @@
         <item name="android:padding">0dp</item>
     </style>
 
+    <!-- AppCompat-style attributes referenced by the SpaceCore AAR's own
+         themes (FTranslucentTheme sets windowActionBar/windowNoTitle).
+         The app does not ship appcompat, so the attributes must be
+         declared here or resource linking fails on the AAR's values. -->
+    <attr name="windowActionBar" format="boolean" />
+    <attr name="windowNoTitle" format="boolean" />
+
 </resources>
