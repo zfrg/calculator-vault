@@ -559,6 +559,9 @@
     <string name="vault_no_match">No matches</string>
     <string name="vault_still_installed">Still installed on this device</string>
     <string name="vault_restore">Restore</string>
+    <string name="vault_export">Export</string>
+    <string name="vault_export_done">Backup saved to Downloads</string>
+    <string name="vault_export_failed">Could not export the backup</string>
     <string name="vault_delete_backup">Delete backup</string>
     <string name="vault_remove_entry">Remove entry</string>
     <string name="vault_hide_action">Hide</string>

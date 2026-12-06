@@ -535,6 +535,9 @@
     <string name="vault_no_match">कोई परिणाम नहीं</string>
     <string name="vault_still_installed">इस डिवाइस पर अभी भी इंस्टॉल है</string>
     <string name="vault_restore">बहाल करें</string>
+    <string name="vault_export">निर्यात करें</string>
+    <string name="vault_export_done">बैकअप डाउनलोड में सहेजा गया</string>
+    <string name="vault_export_failed">बैकअप निर्यात नहीं किया जा सका</string>
     <string name="vault_delete_backup">बैकअप हटाएँ</string>
     <string name="vault_remove_entry">प्रविष्टि हटाएँ</string>
     <string name="vault_hide_action">छिपाएँ</string>

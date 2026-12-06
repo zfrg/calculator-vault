@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsBackupRestore
@@ -102,6 +103,7 @@ fun VaultScreen(
                 state = state,
                 onLaunch = viewModel::launch,
                 onRestore = viewModel::restore,
+                onExport = viewModel::export,
                 onAskHide = viewModel::askHide,
                 onAskRemove = viewModel::askRemove,
                 modifier = Modifier.fillMaxSize(),
@@ -196,11 +198,13 @@ private fun VaultSearch(
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun VaultLists(
     state: VaultUiState,
     onLaunch: (VaultApp) -> Unit,
     onRestore: (VaultApp) -> Unit,
+    onExport: (VaultApp) -> Unit,
     onAskHide: (VaultApp) -> Unit,
     onAskRemove: (VaultApp) -> Unit,
     modifier: Modifier = Modifier,
@@ -225,7 +229,13 @@ private fun VaultLists(
             }
         } else {
             items(hidden, key = { "hidden:${it.packageName}" }) { app ->
-                HiddenAppRow(app = app, onLaunch = onLaunch, onRestore = onRestore, onAskRemove = onAskRemove)
+                HiddenAppRow(
+                    app = app,
+                    onLaunch = onLaunch,
+                    onRestore = onRestore,
+                    onExport = onExport,
+                    onAskRemove = onAskRemove,
+                )
             }
         }
         item(key = "candidates-header") {
@@ -271,6 +281,7 @@ private fun HiddenAppRow(
     app: VaultApp,
     onLaunch: (VaultApp) -> Unit,
     onRestore: (VaultApp) -> Unit,
+    onExport: (VaultApp) -> Unit,
     onAskRemove: (VaultApp) -> Unit,
 ) {
     Row(
@@ -295,6 +306,12 @@ private fun HiddenAppRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = { onExport(app) }) {
+            Icon(
+                imageVector = Icons.Filled.FileDownload,
+                contentDescription = stringResource(R.string.vault_export),
             )
         }
         if (!app.installedInSystem) {

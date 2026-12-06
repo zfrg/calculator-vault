@@ -9,6 +9,7 @@ import com.calculator.R
 import com.calculator.core.data.vault.HiddenApp
 import com.calculator.core.data.vault.VaultRepository
 import com.calculator.core.vault.ApkBackupStore
+import com.calculator.core.vault.ApkExporter
 import com.calculator.core.vault.AppCatalog
 import com.calculator.core.vault.PinPolicy
 import com.calculator.core.vault.VaultActions
@@ -47,6 +48,7 @@ class VaultViewModel
         private val backupStore: ApkBackupStore,
         private val engine: VirtualEngine,
         private val installer: VaultInstaller,
+        private val exporter: ApkExporter,
     ) : ViewModel() {
         private val _state = MutableStateFlow(VaultUiState(engineReady = engine.isAvailable))
         val state: StateFlow<VaultUiState> = _state.asStateFlow()
@@ -95,6 +97,22 @@ class VaultViewModel
 
         /** Opens the "are you sure?" dialog for dropping [app]'s backup. */
         fun askRemove(app: VaultApp) = _state.update { it.copy(confirm = VaultConfirm(ConfirmAction.Remove, app)) }
+
+        /**
+         * Writes [app]'s backup into Downloads.
+         *
+         * The exported copy is the escape hatch for a restore the
+         * system refuses: the user can keep the file and install it
+         * later from a file manager.
+         */
+        fun export(app: VaultApp) {
+            viewModelScope.launch {
+                val saved = exporter.export(app.packageName, app.label)
+                _state.update {
+                    it.copy(message = if (saved != null) R.string.vault_export_done else R.string.vault_export_failed)
+                }
+            }
+        }
 
         /** Dismisses whatever confirmation is up. */
         fun dismissConfirm() = _state.update { it.copy(confirm = null) }
