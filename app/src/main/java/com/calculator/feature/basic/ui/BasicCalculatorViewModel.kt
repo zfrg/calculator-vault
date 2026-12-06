@@ -451,8 +451,9 @@ class BasicCalculatorViewModel
          * screen after a successful unlock would be readable in the
          * recents snapshot.
          */
-        private fun showVaultHint(@StringRes hint: Int?) =
-            _state.update {
+        private fun showVaultHint(
+            @StringRes hint: Int?,
+        ) = _state.update {
                 it.copy(
                     expression = "",
                     liveResult = null,

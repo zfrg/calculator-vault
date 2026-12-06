@@ -1,14 +1,5 @@
 package com.calculator.core.data.vault
 
-import android.util.Log
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.stringPreferencesKey
-import com.calculator.core.data.di.VaultDataStore
-import com.calculator.core.vault.PinHasher
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,6 +9,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import android.util.Log
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.calculator.core.data.di.VaultDataStore
+import com.calculator.core.vault.PinHasher
 
 /**
  * Persistence for the two pieces of vault state: the unlock PIN and

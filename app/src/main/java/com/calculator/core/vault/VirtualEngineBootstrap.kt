@@ -45,7 +45,8 @@ object VirtualEngineBootstrap {
                 // the engine blocks those intents.
                 FCore.get().setAllowSystemInteraction(true)
                 initialized = true
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            } catch (e: Exception) {
+                @Suppress("TooGenericExceptionCaught")
                 Log.w(TAG, "Virtual engine unavailable on this device", e)
             }
         }
