@@ -55,8 +55,9 @@ object PinHasher {
         val fields = stored.split("$")
         if (fields.size != FIELD_COUNT || fields[0] != ALGORITHM) return false
         val iterations = fields[1].toIntOrNull() ?: return false
-        val salt = runCatching { decoder.decode(fields[2]) }.getOrNull() ?: return false
-        val expected = runCatching { decoder.decode(fields[3]) }.getOrNull() ?: return false
+        // Salt and digest travel as the Base64 fields 2 and 3; one malformed
+        // byte anywhere makes the pair unusable, so decode them together.
+        val (salt, expected) = runCatching { fields.drop(2).map { decoder.decode(it) } }.getOrNull() ?: return false
         val actual = derive(pin, salt, iterations)
         // MessageDigest.isEqual is constant-time; a zip/byte loop would
         // leak the matching prefix through timing.

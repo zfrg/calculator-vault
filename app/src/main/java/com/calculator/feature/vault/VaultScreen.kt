@@ -69,14 +69,18 @@ fun VaultScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
+    val message = state.message
+    // The text is resolved during composition: lint rejects
+    // context.getString inside the effect because LocalContext is not
+    // configuration-aware.
+    val messageText = message?.let { stringResource(it) }
 
     SecureWindow()
     RefreshOnResume(viewModel)
 
-    LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(context.getString(message))
+    LaunchedEffect(message) {
+        if (messageText == null) return@LaunchedEffect
+        snackbarHostState.showSnackbar(messageText)
         viewModel.consumeMessage()
     }
 
@@ -109,7 +113,7 @@ fun VaultScreen(
         ConfirmVaultActionDialog(confirm = confirm, onConfirm = viewModel::confirm, onDismiss = viewModel::dismissConfirm)
     }
     state.changePin?.let { dialog ->
-        ChangePinDialog(
+        PinChangeDialog(
             dialog = dialog,
             onSubmit = viewModel::submitPin,
             onDismiss = viewModel::cancelChangePin,

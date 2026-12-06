@@ -120,12 +120,11 @@ internal fun Keypad(
                 compact = true,
             ),
             KeypadRowSpec(
-
                 listOf(
                     Key.Function("asin", "sin⁻¹"),
                     Key.Function("acos", "cos⁻¹"),
                     Key.Function("atan", "tan⁻¹"),
-                    Key.Symbol("^")
+                    Key.Symbol("^"),
                 ),
                 compact = true,
             ),

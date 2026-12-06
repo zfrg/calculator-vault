@@ -1,9 +1,5 @@
 package com.calculator.core.vault
 
-import java.io.File
-import java.time.Clock
-import javax.inject.Inject
-import javax.inject.Singleton
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.util.Log
@@ -11,6 +7,10 @@ import com.calculator.core.data.vault.HiddenApp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.Clock
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Copies the installed APK files of an app into the app's private
@@ -59,7 +59,9 @@ class ApkBackupStore
                     val name = File(split).name
                     File(split).copyTo(File(dir, name), overwrite = true)
                 }
-            } catch (e: Exception) {
+            } catch (
+                @Suppress("TooGenericExceptionCaught") e: Exception,
+            ) {
                 Log.w(TAG, "Backup failed for ${info.packageName}", e)
                 dir.deleteRecursively()
                 throw e

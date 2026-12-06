@@ -1,8 +1,5 @@
 package com.calculator.core.vault
 
-import java.io.File
-import javax.inject.Inject
-import javax.inject.Singleton
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,6 +12,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /** Result of one restore attempt, as reported by the package installer. */
 data class InstallOutcome(
@@ -135,7 +135,7 @@ class VaultInstallReceiver : BroadcastReceiver() {
                 // The system wants the user to confirm first; it hands
                 // over the activity to launch.
                 @Suppress("DEPRECATION")
-                val confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 confirm?.let {
                     it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     context.startActivity(it)

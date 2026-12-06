@@ -454,7 +454,8 @@ class BasicCalculatorViewModel
         private fun showVaultHint(
             @StringRes hint: Int?,
         ) = _state.update {
-                it.copy(
+            it
+                .copy(
                     expression = "",
                     liveResult = null,
                     errorMessage = null,
@@ -463,7 +464,7 @@ class BasicCalculatorViewModel
                     lastValidPreview = null,
                     vaultHint = hint,
                 ).also(::persist)
-            }
+        }
 
         /** What a `=` press turned out to mean to the vault gate. */
         private enum class PinOutcome {

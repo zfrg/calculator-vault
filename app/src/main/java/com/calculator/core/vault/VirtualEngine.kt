@@ -37,10 +37,10 @@ class VirtualEngine
          */
         fun install(apk: File): InstallResult =
             if (!isAvailable) {
-                InstallResult.installError(ENGINE_UNAVAILABLE)
+                InstallResult().installError(ENGINE_UNAVAILABLE)
             } else {
                 runCatching { FCore.get().installPackageAsUser(apk, USER_ID) }
-                    .getOrElse { e -> InstallResult.installError(e.message ?: ENGINE_UNAVAILABLE) }
+                    .getOrElse { e -> InstallResult().installError(e.message ?: ENGINE_UNAVAILABLE) }
             }
 
         /** Opens [packageName] inside the sandbox. No-op when it was never installed there. */

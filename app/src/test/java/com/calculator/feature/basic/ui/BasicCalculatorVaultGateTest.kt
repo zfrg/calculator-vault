@@ -5,6 +5,7 @@ import com.calculator.testing.FakeVaultRepository
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -99,9 +100,12 @@ class BasicCalculatorVaultGateTest {
         runTest(dispatcher) {
             vault.setPin("1234")
             var unlocked = false
-            // Collect on the main dispatcher via the test's event loop; the
-            // SharedFlow will deliver on the event thread inside runTest.
-            val collector = viewModel.vaultUnlocked.collect { unlocked = it }
+            // Subscribe synchronously so an unexpected unlock would be
+            // caught; the flow never completes on its own, so the
+            // collector is cancelled once the assertions are done.
+            val collector = async(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.vaultUnlocked.collect { unlocked = true }
+            }
 
             type("9999")
             pressEquals()
