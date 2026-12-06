@@ -5,7 +5,7 @@
 ## Summary
 
 - The app does not collect any personal data.
-- The app works fully offline. It makes no network calls and does not declare the `INTERNET` permission.
+- The calculator itself works fully offline and makes no network calls. The `INTERNET` permission is declared only for apps you put inside the hidden space sandbox.
 - There are no ads, no analytics and no crash reporter.
 - What you enter stays on your device. Only Android's own backup can copy it, to your own Google account.
 
@@ -18,6 +18,8 @@
 | Settings: theme, dynamic colour, haptics, sound and math precision | DataStore, `user_settings` | So the app remembers your choices. |
 | Tool choices: last unit category, GST intra-state or inter-state and rate, BMI height and weight units, the two time zones in the timezone converter | DataStore, `user_settings` | So each tool opens the way you left it. |
 | Up to three recently opened tools | SharedPreferences, `recent_tools` | So the launcher shortcuts show your recent tools. The ovulation tool is never saved here. |
+| Hidden space: a PBKDF2 hash of the vault PIN and the list of hidden apps | DataStore, `vault` file. Excluded from Android backup. | To lock the hidden space and remember what is inside it. The PIN itself is never stored, only a hash. |
+| APK backups of hidden apps | App-private `files/vault/` folder. Excluded from Android backup. | So a hidden app can be reinstalled after its system copy was removed to hide it. |
 
 Numbers and dates you type into a tool, including the last period date in the ovulation tool, are not written to a database or a file. Android keeps them only in the screen's saved state while the app is open. They come back if Android closes the app in the background.
 
@@ -27,11 +29,15 @@ Uninstalling the app deletes all of this data.
 
 Android Auto Backup is on. The rules are in [`data_extraction_rules.xml`](app/src/main/res/xml/data_extraction_rules.xml). Android can back up the history database (`calculator.db`), the `recent_tools` shared preferences and the `user_settings` DataStore file to your Google account. Home-screen widget state and WorkManager data are not backed up. It can also copy them to a new phone when you move to it. Android and Google do this, not the app, and the developer never receives this data. You can turn off backup in your phone's system settings.
 
+The hidden space is deliberately outside backup: its PIN file, hidden-app list and backed-up APKs are not listed in the rules, so a restore never resurrects a hidden app.
+
 If you move to an older version of the app, or restore a backup made by a newer version, the history database cannot be opened by the older version. The app then clears your calculation history and starts empty. Settings are not affected.
 
 ## Network
 
-The app makes no network calls. It does not declare the `INTERNET` permission and does not include any network library.
+The calculator makes no network calls and does not include any network library.
+
+The manifest does declare `INTERNET`, and only because apps you put inside the hidden space sandbox run under this app and may use the network when you open them there. The calculator's own code never opens a socket.
 
 The final app manifest has `ACCESS_NETWORK_STATE` because AndroidX WorkManager adds it (see [Permissions](#permissions)). It only lets WorkManager check whether the phone is connected. It cannot send or receive data.
 
@@ -47,12 +53,13 @@ The app does not include any analytics, advertising, tracking or crash-reporting
 - Kotlin coroutines
 - AndroidX Core, Activity, Lifecycle, SplashScreen and Startup
 - Glance (home-screen widget), which brings in AndroidX WorkManager
+- SpaceCore (the hidden space's virtual app engine), bundled in `app/libs`; it uses MMKV and Gson
 
 The full list is in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 ## Permissions
 
-The app itself declares four permissions. All four are for the floating calculator, a small calculator window that stays on top of other apps.
+The app itself declares seven permissions: four for the floating calculator, a small calculator window that stays on top of other apps, and three for the hidden space.
 
 | Permission | Why |
 |---|---|
@@ -60,6 +67,14 @@ The app itself declares four permissions. All four are for the floating calculat
 | `FOREGROUND_SERVICE` | Keeps the floating calculator window open in a foreground service after you leave the app. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | The foreground service type that Android 14 and newer require for this kind of service. |
 | `POST_NOTIFICATIONS` | Shows the floating calculator's ongoing notification with a Stop action. On Android 13 and newer the app asks for it the first time you start the floating calculator from Settings. |
+
+These three are for the hidden space, where a hidden app runs inside a sandbox under this app:
+
+| Permission | Why |
+|---|---|
+| `INTERNET` | Lets an app inside the hidden space sandbox reach the network when you open it there. The calculator itself never opens a socket. |
+| `QUERY_ALL_PACKAGES` | Lets the vault list your installed apps so you can pick one to hide. |
+| `REQUEST_INSTALL_PACKAGES` | Lets the system package installer put a hidden app back when you restore it from the vault. |
 
 AndroidX libraries add four more to the final manifest. The Glance home-screen widget library uses AndroidX WorkManager to schedule widget updates, and WorkManager adds the first three.
 

@@ -166,7 +166,7 @@ The user opens a small floating calculator window from the app's Settings. It st
 
 ## Permissions justification
 
-These are all the permissions in the merged release manifest. The app makes no network calls and does not declare `INTERNET`.
+These are all the permissions in the merged release manifest. The calculator itself makes no network calls; `INTERNET` exists only for apps the user puts inside the hidden space sandbox.
 
 Declared by the app, all for the floating calculator:
 
@@ -176,6 +176,14 @@ Declared by the app, all for the floating calculator:
 | `FOREGROUND_SERVICE` | Keeps the floating calculator window open in a foreground service after the user leaves the app. |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | The foreground service type that Android 14 and newer require for this service. See the declaration above. |
 | `POST_NOTIFICATIONS` | Shows the floating calculator's ongoing notification with a Stop action. On Android 13 and newer it is asked at runtime the first time the user starts the floating calculator from Settings. |
+
+Declared by the app for the hidden space (a hidden app runs inside a sandbox under this app):
+
+| Permission | Why |
+|---|---|
+| `INTERNET` | Lets an app inside the hidden space sandbox reach the network when the user opens it there. The calculator's own code never opens a socket. |
+| `QUERY_ALL_PACKAGES` | Lets the hidden space list the installed apps so the user can pick one to hide. |
+| `REQUEST_INSTALL_PACKAGES` | Lets the system package installer put a hidden app back when the user restores it from the vault. |
 
 Added by AndroidX libraries:
 
